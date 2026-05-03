@@ -5,6 +5,7 @@ from config import (
     PLAYER_SPEED_BASE, PLAYER_MAX_ORDERS_BASE, PLAYER_SIZE, PLAYER_COLOR,
     MAP_WIDTH, MAP_HEIGHT, UPGRADE_SPEED_INCREMENT, UPGRADE_MAX_ORDERS_INCREMENT
 )
+from font_manager import get_font
 
 
 class Player:
@@ -90,7 +91,7 @@ class Player:
         
         if self.current_orders:
             from config import UI_FONT_SIZE
-            font = pygame.font.Font(None, UI_FONT_SIZE)
+            font = get_font(UI_FONT_SIZE)
             order_count_text = font.render(f"{len(self.current_orders)}/{self.max_orders}", True, (255, 255, 255))
             text_rect = order_count_text.get_rect(center=(screen_x, screen_y - self.size // 2 - 15))
             surface.blit(order_count_text, text_rect)

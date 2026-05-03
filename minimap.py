@@ -5,6 +5,7 @@ from config import (
     MINIMAP_PICKUP_COLOR, MINIMAP_DROPOFF_COLOR, MINIMAP_DANGER_COLOR,
     MAP_WIDTH, MAP_HEIGHT, UI_PADDING, UI_COLOR
 )
+from font_manager import get_font
 from order import OrderStatus
 
 
@@ -83,7 +84,7 @@ class MiniMap:
         legend_x = pos[0]
         legend_y = pos[1] - 60
         
-        font = pygame.font.Font(None, 16)
+        font = get_font(16)
         
         legend_items = [
             ("玩家", MINIMAP_PLAYER_COLOR),

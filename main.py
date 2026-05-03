@@ -2,10 +2,13 @@
 import pygame
 from pygame.locals import *
 import sys
+import math
+from enum import Enum
 
 from config import (
     SCREEN_WIDTH, SCREEN_HEIGHT, FPS,
-    UI_PADDING, UI_COLOR, UI_TITLE_FONT_SIZE
+    UI_PADDING, UI_COLOR, UI_TITLE_FONT_SIZE, UI_BIG_FONT_SIZE,
+    UI_ACCENT_COLOR, UI_BG_COLOR, UI_SUCCESS_COLOR
 )
 from player import Player
 from order_manager import OrderManager
@@ -17,22 +20,53 @@ from ui import GameUI
 from minimap import MiniMap
 from difficulty import DifficultyManager
 from order import OrderStatus
+from font_manager import get_font, get_default_font, get_title_font, get_big_font
+
+
+class GameState(Enum):
+    START_MENU = "start_menu"
+    PLAYING = "playing"
+    PAUSED = "paused"
 
 
 class Game:
     def __init__(self):
         pygame.init()
         self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
-        pygame.display.set_caption("Loop Courier")
+        pygame.display.set_caption("Loop Courier - 循环快递")
         self.clock = pygame.time.Clock()
         self.running = True
         
-        self.font = pygame.font.Font(None, UI_TITLE_FONT_SIZE)
-        self.small_font = pygame.font.Font(None, 20)
+        self.state = GameState.START_MENU
         
-        self.init_game_systems()
+        self.font = get_title_font()
+        self.big_font = get_big_font()
+        self.small_font = get_default_font()
+        
+        self.game_systems_initialized = False
+        self.animation_time = 0.0
+        self.blink_timer = 0.0
+        self.show_blink_text = True
+        
+        self.background_stars = self._generate_stars(50)
+    
+    def _generate_stars(self, count):
+        import random
+        stars = []
+        for _ in range(count):
+            star = {
+                "x": random.randint(0, SCREEN_WIDTH),
+                "y": random.randint(0, SCREEN_HEIGHT),
+                "size": random.randint(1, 3),
+                "twinkle_speed": random.uniform(0.5, 2.0)
+            }
+            stars.append(star)
+        return stars
     
     def init_game_systems(self):
+        if self.game_systems_initialized:
+            return
+        
         self.time_manager = TimeManager()
         self.difficulty_manager = DifficultyManager()
         
@@ -53,6 +87,84 @@ class Game:
             K_a: False,
             K_d: False
         }
+        
+        self.game_systems_initialized = True
+    
+    def draw_text_centered(self, surface, text, y, color=None, font=None):
+        if color is None:
+            color = UI_COLOR
+        if font is None:
+            font = self.font
+        
+        text_surface = font.render(text, True, color)
+        text_rect = text_surface.get_rect(center=(SCREEN_WIDTH // 2, y))
+        surface.blit(text_surface, text_rect)
+        return text_rect
+    
+    def draw_start_menu(self, surface):
+        surface.fill((20, 20, 40))
+        
+        for star in self.background_stars:
+            twinkle = (math.sin(self.animation_time * star["twinkle_speed"]) + 1) / 2
+            alpha = int(100 + 155 * twinkle)
+            pygame.draw.circle(surface, (255, 255, 255, alpha), 
+                             (star["x"], star["y"]), star["size"])
+        
+        title_y = 150
+        self.draw_text_centered(surface, "Loop Courier", title_y, UI_ACCENT_COLOR, self.big_font)
+        self.draw_text_centered(surface, "循环快递", title_y + 60, UI_COLOR, self.font)
+        
+        subtitle_y = title_y + 120
+        self.draw_text_centered(surface, "一款无限进行的2D配送小游戏", subtitle_y, (150, 150, 150), self.small_font)
+        
+        instructions_start_y = 280
+        instructions = [
+            "🎮 游戏玩法",
+            "",
+            "WASD - 移动玩家角色",
+            "接触绿色【取】- 自动接收订单",
+            "接触橙色【送】- 自动完成订单",
+            "U键 - 打开升级菜单",
+            "红色区域 - 危险区(移动速度降低)",
+            "",
+            "💰 完成订单获取金币，升级变得更强！"
+        ]
+        
+        line_height = 32
+        for i, text in enumerate(instructions):
+            if i == 0:
+                color = UI_ACCENT_COLOR
+                font = self.font
+            elif not text:
+                continue
+            else:
+                color = UI_COLOR
+                font = self.small_font
+            
+            self.draw_text_centered(surface, text, instructions_start_y + i * line_height, color, font)
+        
+        self.blink_timer += self.clock.get_time() / 1000.0
+        if self.blink_timer > 0.8:
+            self.blink_timer = 0.0
+            self.show_blink_text = not self.show_blink_text
+        
+        if self.show_blink_text:
+            blink_y = SCREEN_HEIGHT - 100
+            self.draw_text_centered(surface, "按 任意键 开始游戏", blink_y, UI_SUCCESS_COLOR, self.font)
+            self.draw_text_centered(surface, "按 ESC 退出游戏", blink_y + 35, (150, 150, 150), self.small_font)
+        
+        pygame.display.flip()
+    
+    def handle_start_menu_events(self):
+        for event in pygame.event.get():
+            if event.type == QUIT:
+                self.running = False
+            elif event.type == KEYDOWN:
+                if event.key == K_ESCAPE:
+                    self.running = False
+                else:
+                    self.init_game_systems()
+                    self.state = GameState.PLAYING
     
     def handle_events(self):
         for event in pygame.event.get():
@@ -64,7 +176,7 @@ class Game:
                     if self.game_ui.upgrade_menu_open:
                         self.game_ui.upgrade_menu_open = False
                     else:
-                        self.running = False
+                        self.state = GameState.START_MENU
                 
                 elif event.key in [K_w, K_s, K_a, K_d]:
                     self.keys_pressed[event.key] = True
@@ -167,9 +279,16 @@ class Game:
     
     def run(self):
         while self.running:
-            self.handle_events()
-            self.update()
-            self.draw()
+            self.animation_time += self.clock.get_time() / 1000.0
+            
+            if self.state == GameState.START_MENU:
+                self.handle_start_menu_events()
+                self.draw_start_menu(self.screen)
+            elif self.state == GameState.PLAYING:
+                self.handle_events()
+                self.update()
+                self.draw()
+            
             self.clock.tick(FPS)
         
         pygame.quit()
