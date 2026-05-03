@@ -2,8 +2,10 @@
 import pygame
 from config import (
     UI_PADDING, UI_COLOR, UI_FONT_SIZE, UI_TITLE_FONT_SIZE,
-    UI_BG_COLOR, UI_ACCENT_COLOR, NOTIFICATION_DURATION
+    UI_BG_COLOR, UI_ACCENT_COLOR, NOTIFICATION_DURATION,
+    UI_SUCCESS_COLOR, UI_WARNING_COLOR, UI_ERROR_COLOR
 )
+from font_manager import get_font, get_default_font, get_title_font
 from order import OrderStatus
 
 
@@ -15,9 +17,9 @@ class Notification:
         self.elapsed = 0.0
         
         self.type_colors = {
-            "success": (0, 255, 100),
-            "warning": (255, 200, 0),
-            "error": (255, 50, 50),
+            "success": UI_SUCCESS_COLOR,
+            "warning": UI_WARNING_COLOR,
+            "error": UI_ERROR_COLOR,
             "info": UI_ACCENT_COLOR
         }
         
@@ -35,13 +37,16 @@ class Notification:
 
 class GameUI:
     def __init__(self):
-        self.font = pygame.font.Font(None, UI_FONT_SIZE)
-        self.title_font = pygame.font.Font(None, UI_TITLE_FONT_SIZE)
+        self.font = get_default_font()
+        self.title_font = get_title_font()
         self.notifications = []
         self.upgrade_menu_open = False
         self.selected_upgrade = 0
         
         self.max_visible_notifications = 5
+        self.show_initial_tip = True
+        self.initial_tip_timer = 0.0
+        self.initial_tip_duration = 8.0
     
     def add_notification(self, message, message_type="info"):
         notification = Notification(message, message_type)
@@ -52,6 +57,11 @@ class GameUI:
     
     def update_notifications(self, delta_time):
         self.notifications = [n for n in self.notifications if n.update(delta_time)]
+        
+        if self.show_initial_tip:
+            self.initial_tip_timer += delta_time
+            if self.initial_tip_timer >= self.initial_tip_duration:
+                self.show_initial_tip = False
     
     def draw_text(self, surface, text, x, y, color=None, font=None, align="left"):
         if color is None:
@@ -257,3 +267,52 @@ class GameUI:
         
         self.draw_order_list(surface, player, time_manager, UI_PADDING, 120)
         self.draw_notifications(surface, screen_width)
+        
+        if self.show_initial_tip:
+            self.draw_initial_tip(surface, screen_width, screen_height)
+    
+    def draw_initial_tip(self, surface, screen_width, screen_height):
+        if self.initial_tip_timer > self.initial_tip_duration - 1.0:
+            alpha = int(255 * (1 - (self.initial_tip_timer - (self.initial_tip_duration - 1.0)) / 1.0))
+        else:
+            alpha = 255
+        
+        tip_texts = [
+            "🎮 游戏操作指南 🎮",
+            "",
+            "WASD - 移动玩家",
+            "接触绿色【取】- 自动接单",
+            "接触橙色【送】- 自动完成订单",
+            "U键 - 打开升级菜单",
+            "红色区域 - 危险区(减速)",
+            "",
+            "完成订单获取金币，升级变得更强！"
+        ]
+        
+        line_height = 28
+        total_height = len(tip_texts) * line_height
+        start_y = screen_height - total_height - UI_PADDING - 100
+        
+        bg_width = 450
+        bg_x = (screen_width - bg_width) // 2
+        bg_surface = pygame.Surface((bg_width, total_height + 20), pygame.SRCALPHA)
+        bg_color = list(UI_BG_COLOR[:3]) + [int(UI_BG_COLOR[3] * alpha / 255)]
+        bg_surface.fill(bg_color)
+        pygame.draw.rect(bg_surface, UI_ACCENT_COLOR, bg_surface.get_rect(), 2)
+        
+        surface.blit(bg_surface, (bg_x, start_y - 10))
+        
+        for i, text in enumerate(tip_texts):
+            if i == 0:
+                font = self.title_font
+                color = UI_ACCENT_COLOR
+            elif not text:
+                continue
+            else:
+                font = self.font
+                color = UI_COLOR
+            
+            text_surface = font.render(text, True, color)
+            text_surface.set_alpha(alpha)
+            text_rect = text_surface.get_rect(center=(screen_width // 2, start_y + i * line_height))
+            surface.blit(text_surface, text_rect)
